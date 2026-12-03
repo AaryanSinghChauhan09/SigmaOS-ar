@@ -1,6 +1,6 @@
 # SigmaOS-ar
 
-Audio recorder for SigmaOS inspired by SigmaOS Linux
+Audio recorder for SigmaOS SigmaOS-native component
 
 - **Category:** Utilities
 - **Engine:** audio_recorder
