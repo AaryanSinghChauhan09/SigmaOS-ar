@@ -14,23 +14,66 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum SampleFormat { S16, S24, S32, F32 }
+pub enum SampleFormat {
+    S16,
+    S24,
+    S32,
+    F32,
+}
 impl SampleFormat {
-    pub fn label(self) -> &'static str { match self { Self::S16=>"s16", Self::S24=>"s24", Self::S32=>"s32", Self::F32=>"f32" } }
-    pub fn parse(s: &str) -> Option<Self> {
-        match s { "s16"|"16"=>Some(Self::S16), "s24"|"24"=>Some(Self::S24),
-                  "s32"|"32"=>Some(Self::S32), "f32"|"float"=>Some(Self::F32), _=>None }
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::S16 => "s16",
+            Self::S24 => "s24",
+            Self::S32 => "s32",
+            Self::F32 => "f32",
+        }
     }
-    pub fn bytes_per_sample(self) -> usize { match self { Self::S16=>2, Self::S24=>3, Self::S32|Self::F32=>4 } }
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "s16" | "16" => Some(Self::S16),
+            "s24" | "24" => Some(Self::S24),
+            "s32" | "32" => Some(Self::S32),
+            "f32" | "float" => Some(Self::F32),
+            _ => None,
+        }
+    }
+    pub fn bytes_per_sample(self) -> usize {
+        match self {
+            Self::S16 => 2,
+            Self::S24 => 3,
+            Self::S32 | Self::F32 => 4,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum SourceKind { Microphone, LineIn, Loopback, App, Mixed }
+pub enum SourceKind {
+    Microphone,
+    LineIn,
+    Loopback,
+    App,
+    Mixed,
+}
 impl SourceKind {
-    pub fn label(self) -> &'static str { match self { Self::Microphone=>"microphone", Self::LineIn=>"line-in", Self::Loopback=>"loopback", Self::App=>"app", Self::Mixed=>"mixed" } }
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Microphone => "microphone",
+            Self::LineIn => "line-in",
+            Self::Loopback => "loopback",
+            Self::App => "app",
+            Self::Mixed => "mixed",
+        }
+    }
     pub fn parse(s: &str) -> Option<Self> {
-        match s { "mic"|"microphone"=>Some(Self::Microphone), "line"|"line-in"=>Some(Self::LineIn),
-                  "loop"|"loopback"=>Some(Self::Loopback), "app"=>Some(Self::App), "mixed"=>Some(Self::Mixed), _=>None }
+        match s {
+            "mic" | "microphone" => Some(Self::Microphone),
+            "line" | "line-in" => Some(Self::LineIn),
+            "loop" | "loopback" => Some(Self::Loopback),
+            "app" => Some(Self::App),
+            "mixed" => Some(Self::Mixed),
+            _ => None,
+        }
     }
 }
 
@@ -51,9 +94,21 @@ pub struct Profile {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum RecState { Idle, Recording, Paused, Stopped }
+pub enum RecState {
+    Idle,
+    Recording,
+    Paused,
+    Stopped,
+}
 impl RecState {
-    pub fn label(self) -> &'static str { match self { Self::Idle=>"idle", Self::Recording=>"recording", Self::Paused=>"paused", Self::Stopped=>"stopped" } }
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Idle => "idle",
+            Self::Recording => "recording",
+            Self::Paused => "paused",
+            Self::Stopped => "stopped",
+        }
+    }
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -88,17 +143,17 @@ pub enum ArError {
 impl fmt::Display for ArError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::DuplicateProfile(id)=>write!(f,"profile {id} exists"),
-            Self::NoSuchProfile(id)=>write!(f,"no profile {id}"),
-            Self::DuplicateSession(id)=>write!(f,"session {id} exists"),
-            Self::NoSuchSession(id)=>write!(f,"no session {id}"),
-            Self::BadRate(r)=>write!(f,"bad sample rate {r}"),
-            Self::BadChannels(c)=>write!(f,"bad channel count {c}"),
-            Self::BadState(s)=>write!(f,"bad state {s}"),
-            Self::AlreadyRecording=>write!(f,"already recording"),
-            Self::NotRecording=>write!(f,"not recording"),
-            Self::DurationExceeded=>write!(f,"max duration exceeded"),
-            Self::BackendFailed(e)=>write!(f,"backend: {e}"),
+            Self::DuplicateProfile(id) => write!(f, "profile {id} exists"),
+            Self::NoSuchProfile(id) => write!(f, "no profile {id}"),
+            Self::DuplicateSession(id) => write!(f, "session {id} exists"),
+            Self::NoSuchSession(id) => write!(f, "no session {id}"),
+            Self::BadRate(r) => write!(f, "bad sample rate {r}"),
+            Self::BadChannels(c) => write!(f, "bad channel count {c}"),
+            Self::BadState(s) => write!(f, "bad state {s}"),
+            Self::AlreadyRecording => write!(f, "already recording"),
+            Self::NotRecording => write!(f, "not recording"),
+            Self::DurationExceeded => write!(f, "max duration exceeded"),
+            Self::BackendFailed(e) => write!(f, "backend: {e}"),
         }
     }
 }
@@ -117,14 +172,29 @@ pub struct FakeBackend {
     pub stopped: std::cell::RefCell<Vec<String>>,
     pub fail_start: bool,
 }
+impl Default for FakeBackend {
+    fn default() -> Self {
+        Self {
+            started: std::cell::RefCell::new(vec![]),
+            stopped: std::cell::RefCell::new(vec![]),
+            fail_start: false,
+        }
+    }
+}
 impl FakeBackend {
-    pub fn new() -> Self { Self { started: std::cell::RefCell::new(vec![]), stopped: std::cell::RefCell::new(vec![]), fail_start: false } }
+    pub fn new() -> Self {
+        Self::default()
+    }
 }
 impl CaptureBackend for FakeBackend {
     fn start(&self, profile: &Profile, output: &Path) -> Result<String, String> {
-        if self.fail_start { return Err("injected".into()); }
-        let tok = format!("fake-{}", self.started.borrow().len()+1);
-        self.started.borrow_mut().push((profile.id.clone(), output.to_path_buf()));
+        if self.fail_start {
+            return Err("injected".into());
+        }
+        let tok = format!("fake-{}", self.started.borrow().len() + 1);
+        self.started
+            .borrow_mut()
+            .push((profile.id.clone(), output.to_path_buf()));
         Ok(tok)
     }
     fn stop(&self, token: &str) -> Result<u64, String> {
@@ -143,69 +213,178 @@ pub struct SigmaOSAr {
 
 impl SigmaOSAr {
     pub fn new() -> Self {
-        let mut m = Self { profiles: BTreeMap::new(), sessions: BTreeMap::new(), next_session: 1, tokens: BTreeMap::new() };
+        let mut m = Self {
+            profiles: BTreeMap::new(),
+            sessions: BTreeMap::new(),
+            next_session: 1,
+            tokens: BTreeMap::new(),
+        };
         m.seed_profiles();
         m
     }
 
     fn seed_profiles(&mut self) {
         let seeds = [
-            ("voice", "Voice memo", SourceKind::Microphone, "default", 48000, 1, SampleFormat::S16, 3600, None),
-            ("meeting", "Meeting capture", SourceKind::Mixed, "all-sources", 48000, 2, SampleFormat::S16, 7200, Some(30)),
-            ("music", "Music loopback", SourceKind::Loopback, "output-monitor", 44100, 2, SampleFormat::S24, 0, None),
-            ("quick", "Quick note", SourceKind::Microphone, "usb-mic", 16000, 1, SampleFormat::S16, 300, Some(10)),
+            (
+                "voice",
+                "Voice memo",
+                SourceKind::Microphone,
+                "default",
+                48000,
+                1,
+                SampleFormat::S16,
+                3600,
+                None,
+            ),
+            (
+                "meeting",
+                "Meeting capture",
+                SourceKind::Mixed,
+                "all-sources",
+                48000,
+                2,
+                SampleFormat::S16,
+                7200,
+                Some(30),
+            ),
+            (
+                "music",
+                "Music loopback",
+                SourceKind::Loopback,
+                "output-monitor",
+                44100,
+                2,
+                SampleFormat::S24,
+                0,
+                None,
+            ),
+            (
+                "quick",
+                "Quick note",
+                SourceKind::Microphone,
+                "usb-mic",
+                16000,
+                1,
+                SampleFormat::S16,
+                300,
+                Some(10),
+            ),
         ];
         for (id, name, sk, src, rate, ch, fmt, dur, sil) in seeds {
-            self.profiles.insert(id.into(), Profile {
-                id: id.into(), name: name.into(), source_kind: sk, source: src.into(),
-                sample_rate: rate, channels: ch, format: fmt, max_duration: dur, silence_timeout: sil,
-            });
+            self.profiles.insert(
+                id.into(),
+                Profile {
+                    id: id.into(),
+                    name: name.into(),
+                    source_kind: sk,
+                    source: src.into(),
+                    sample_rate: rate,
+                    channels: ch,
+                    format: fmt,
+                    max_duration: dur,
+                    silence_timeout: sil,
+                },
+            );
         }
     }
 
     // ---- profiles ----
-    pub fn add_profile(&mut self, id: &str, name: &str, sk: SourceKind, source: &str,
-                       rate: u32, channels: u16, fmt: SampleFormat, max_duration: u64,
-                       silence_timeout: Option<u64>) -> Result<(), ArError> {
-        if self.profiles.contains_key(id) { return Err(ArError::DuplicateProfile(id.into())); }
-        if !(8000..=384000).contains(&rate) { return Err(ArError::BadRate(rate)); }
-        if !(1..=8).contains(&channels) { return Err(ArError::BadChannels(channels)); }
-        self.profiles.insert(id.into(), Profile {
-            id: id.into(), name: name.into(), source_kind: sk, source: source.into(),
-            sample_rate: rate, channels, format: fmt, max_duration, silence_timeout,
-        });
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_profile(
+        &mut self,
+        id: &str,
+        name: &str,
+        sk: SourceKind,
+        source: &str,
+        rate: u32,
+        channels: u16,
+        fmt: SampleFormat,
+        max_duration: u64,
+        silence_timeout: Option<u64>,
+    ) -> Result<(), ArError> {
+        if self.profiles.contains_key(id) {
+            return Err(ArError::DuplicateProfile(id.into()));
+        }
+        if !(8000..=384000).contains(&rate) {
+            return Err(ArError::BadRate(rate));
+        }
+        if !(1..=8).contains(&channels) {
+            return Err(ArError::BadChannels(channels));
+        }
+        self.profiles.insert(
+            id.into(),
+            Profile {
+                id: id.into(),
+                name: name.into(),
+                source_kind: sk,
+                source: source.into(),
+                sample_rate: rate,
+                channels,
+                format: fmt,
+                max_duration,
+                silence_timeout,
+            },
+        );
         Ok(())
     }
 
     pub fn remove_profile(&mut self, id: &str) -> Result<(), ArError> {
-        if self.profiles.remove(id).is_none() { return Err(ArError::NoSuchProfile(id.into())); }
+        if self.profiles.remove(id).is_none() {
+            return Err(ArError::NoSuchProfile(id.into()));
+        }
         Ok(())
     }
 
-    pub fn profile(&self, id: &str) -> Option<&Profile> { self.profiles.get(id) }
+    pub fn profile(&self, id: &str) -> Option<&Profile> {
+        self.profiles.get(id)
+    }
 
     // ---- sessions ----
     pub fn active_session(&self) -> Option<&Session> {
-        self.sessions.values().find(|s| matches!(s.state, RecState::Recording|RecState::Paused))
+        self.sessions
+            .values()
+            .find(|s| matches!(s.state, RecState::Recording | RecState::Paused))
     }
 
-    pub fn start<B: CaptureBackend>(&mut self, profile_id: &str, output: &Path, backend: &B) -> Result<u64, ArError> {
-        if self.active_session().is_some() { return Err(ArError::AlreadyRecording); }
-        let p = self.profiles.get(profile_id).ok_or_else(|| ArError::NoSuchProfile(profile_id.into()))?;
+    pub fn start<B: CaptureBackend>(
+        &mut self,
+        profile_id: &str,
+        output: &Path,
+        backend: &B,
+    ) -> Result<u64, ArError> {
+        if self.active_session().is_some() {
+            return Err(ArError::AlreadyRecording);
+        }
+        let p = self
+            .profiles
+            .get(profile_id)
+            .ok_or_else(|| ArError::NoSuchProfile(profile_id.into()))?;
         let token = backend.start(p, output).map_err(ArError::BackendFailed)?;
-        let id = self.next_session; self.next_session += 1;
-        self.sessions.insert(id, Session {
-            id, profile: profile_id.into(), output: output.to_path_buf(),
-            state: RecState::Recording, started: now_unix(), stopped: None,
-            peak: 0.0, captured_secs: 0, bytes_written: 0,
-        });
+        let id = self.next_session;
+        self.next_session += 1;
+        self.sessions.insert(
+            id,
+            Session {
+                id,
+                profile: profile_id.into(),
+                output: output.to_path_buf(),
+                state: RecState::Recording,
+                started: now_unix(),
+                stopped: None,
+                peak: 0.0,
+                captured_secs: 0,
+                bytes_written: 0,
+            },
+        );
         self.tokens.insert(id, token);
         Ok(id)
     }
 
     pub fn stop<B: CaptureBackend>(&mut self, id: u64, backend: &B) -> Result<(), ArError> {
         let s = self.sessions.get(&id).ok_or(ArError::NoSuchSession(id))?;
-        if !matches!(s.state, RecState::Recording|RecState::Paused) { return Err(ArError::BadState(s.state.label().into())); }
+        if !matches!(s.state, RecState::Recording | RecState::Paused) {
+            return Err(ArError::BadState(s.state.label().into()));
+        }
         // Token may be absent when the session was restored from disk —
         // the backend process cannot outlive the CLI invocation, so
         // finalize the session as stopped rather than erroring.
@@ -214,31 +393,49 @@ impl SigmaOSAr {
             None => 0,
         };
         let s = self.sessions.get_mut(&id).unwrap();
-        s.state = RecState::Stopped; s.stopped = Some(now_unix());
-        if bytes > 0 { s.bytes_written = bytes; }
+        s.state = RecState::Stopped;
+        s.stopped = Some(now_unix());
+        if bytes > 0 {
+            s.bytes_written = bytes;
+        }
         self.tokens.remove(&id);
         Ok(())
     }
 
     pub fn pause(&mut self, id: u64) -> Result<(), ArError> {
-        let s = self.sessions.get_mut(&id).ok_or(ArError::NoSuchSession(id))?;
-        if s.state != RecState::Recording { return Err(ArError::BadState(s.state.label().into())); }
+        let s = self
+            .sessions
+            .get_mut(&id)
+            .ok_or(ArError::NoSuchSession(id))?;
+        if s.state != RecState::Recording {
+            return Err(ArError::BadState(s.state.label().into()));
+        }
         s.state = RecState::Paused;
         Ok(())
     }
 
     pub fn resume(&mut self, id: u64) -> Result<(), ArError> {
-        let s = self.sessions.get_mut(&id).ok_or(ArError::NoSuchSession(id))?;
-        if s.state != RecState::Paused { return Err(ArError::BadState(s.state.label().into())); }
+        let s = self
+            .sessions
+            .get_mut(&id)
+            .ok_or(ArError::NoSuchSession(id))?;
+        if s.state != RecState::Paused {
+            return Err(ArError::BadState(s.state.label().into()));
+        }
         s.state = RecState::Recording;
         Ok(())
     }
 
     /// Feed captured audio duration + peak level (called by backend pump).
     pub fn feed_levels(&mut self, id: u64, secs: u64, peak: f32) -> Result<(), ArError> {
-        let s = self.sessions.get_mut(&id).ok_or(ArError::NoSuchSession(id))?;
+        let s = self
+            .sessions
+            .get_mut(&id)
+            .ok_or(ArError::NoSuchSession(id))?;
         s.captured_secs += secs;
-        if peak > s.peak { s.peak = peak; }
+        if peak > s.peak {
+            s.peak = peak;
+        }
         // enforce max duration
         let prof = self.profiles.get(&s.profile).cloned();
         if let Some(p) = prof {
@@ -253,38 +450,64 @@ impl SigmaOSAr {
 
     /// Compute RMS + peak from s16 LE PCM samples (real DSP, testable).
     pub fn pcm_levels(samples: &[i16]) -> (f32, f32) {
-        if samples.is_empty() { return (0.0, 0.0); }
+        if samples.is_empty() {
+            return (0.0, 0.0);
+        }
         let mut sum_sq = 0.0f64;
         let mut peak = 0.0f32;
         for &s in samples {
             let v = s as f32 / 32768.0;
-            sum_sq += (v*v) as f64;
+            sum_sq += (v * v) as f64;
             let a = v.abs();
-            if a > peak { peak = a; }
+            if a > peak {
+                peak = a;
+            }
         }
         let rms = (sum_sq / samples.len() as f64).sqrt() as f32;
         (rms, peak)
     }
 
-    pub fn session(&self, id: u64) -> Option<&Session> { self.sessions.get(&id) }
-    pub fn sessions(&self) -> impl Iterator<Item = &Session> { self.sessions.values() }
+    pub fn session(&self, id: u64) -> Option<&Session> {
+        self.sessions.get(&id)
+    }
+    pub fn sessions(&self) -> impl Iterator<Item = &Session> {
+        self.sessions.values()
+    }
 
     pub fn status_line(&self) -> String {
-        let active = self.active_session().map(|s| format!("active={}({})", s.id, s.state.label())).unwrap_or_else(|| "idle".into());
-        format!("ar: {} profiles, {} sessions, {}", self.profiles.len(), self.sessions.len(), active)
+        let active = self
+            .active_session()
+            .map(|s| format!("active={}({})", s.id, s.state.label()))
+            .unwrap_or_else(|| "idle".into());
+        format!(
+            "ar: {} profiles, {} sessions, {}",
+            self.profiles.len(),
+            self.sessions.len(),
+            active
+        )
     }
 }
 
-impl Default for SigmaOSAr { fn default() -> Self { Self::new() } }
+impl Default for SigmaOSAr {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 fn now_unix() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs()).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 // ---- persistence (profiles + session metadata; audio files stay on disk) ----
 #[derive(serde::Serialize, serde::Deserialize)]
-struct ArFile { next_session: u64, profiles: Vec<Profile>, sessions: Vec<Session> }
+struct ArFile {
+    next_session: u64,
+    profiles: Vec<Profile>,
+    sessions: Vec<Session>,
+}
 
 impl SigmaOSAr {
     pub fn save(&self, path: &Path) -> Result<(), String> {
@@ -292,22 +515,41 @@ impl SigmaOSAr {
             next_session: self.next_session,
             profiles: self.profiles.values().cloned().collect(),
             sessions: self.sessions.values().cloned().collect(),
-        }).map_err(|e| e.to_string())?;
-        if let Some(p) = path.parent() { std::fs::create_dir_all(p).map_err(|e| e.to_string())?; }
+        })
+        .map_err(|e| e.to_string())?;
+        if let Some(p) = path.parent() {
+            std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
+        }
         std::fs::write(path, j).map_err(|e| e.to_string())
     }
     pub fn load(path: &Path) -> Result<Self, String> {
         let txt = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
         let f: ArFile = serde_json::from_str(&txt).map_err(|e| e.to_string())?;
-        let mut m = Self { profiles: BTreeMap::new(), sessions: BTreeMap::new(), next_session: f.next_session, tokens: BTreeMap::new() };
-        for p in f.profiles { m.profiles.insert(p.id.clone(), p); }
-        for s in f.sessions { m.sessions.insert(s.id, s); }
+        let mut m = Self {
+            profiles: BTreeMap::new(),
+            sessions: BTreeMap::new(),
+            next_session: f.next_session,
+            tokens: BTreeMap::new(),
+        };
+        for p in f.profiles {
+            m.profiles.insert(p.id.clone(), p);
+        }
+        for s in f.sessions {
+            m.sessions.insert(s.id, s);
+        }
         Ok(m)
     }
     pub fn default_path() -> PathBuf {
-        if let Ok(p) = std::env::var("SIGMAOS_REC_FILE") { return PathBuf::from(p); }
-        PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/tmp".into()))
-            .join(".local/share/sigmaos/recorder.json")
+        if let Ok(p) = std::env::var("SIGMAOS_REC_FILE") {
+            return PathBuf::from(p);
+        }
+        PathBuf::from(std::env::var("XDG_DATA_HOME").unwrap_or_else(|_| {
+            format!(
+                "{}/.local/share",
+                std::env::var("HOME").unwrap_or_else(|_| "/tmp".into())
+            )
+        }))
+        .join("sigmaos/recorder.json")
     }
 }
 
@@ -320,10 +562,57 @@ mod tests {
         let mut m = SigmaOSAr::new();
         let seeded = m.profiles.len();
         assert!(seeded >= 4);
-        m.add_profile("custom", "Custom", SourceKind::App, "firefox", 44100, 2, SampleFormat::F32, 0, None).unwrap();
-        assert!(m.add_profile("custom", "dup", SourceKind::App, "x", 44100, 2, SampleFormat::S16, 0, None).is_err());
-        assert!(m.add_profile("bad", "x", SourceKind::App, "x", 100, 2, SampleFormat::S16, 0, None).is_err()); // rate
-        assert!(m.add_profile("bad2", "x", SourceKind::App, "x", 44100, 0, SampleFormat::S16, 0, None).is_err()); // channels
+        m.add_profile(
+            "custom",
+            "Custom",
+            SourceKind::App,
+            "firefox",
+            44100,
+            2,
+            SampleFormat::F32,
+            0,
+            None,
+        )
+        .unwrap();
+        assert!(m
+            .add_profile(
+                "custom",
+                "dup",
+                SourceKind::App,
+                "x",
+                44100,
+                2,
+                SampleFormat::S16,
+                0,
+                None
+            )
+            .is_err());
+        assert!(m
+            .add_profile(
+                "bad",
+                "x",
+                SourceKind::App,
+                "x",
+                100,
+                2,
+                SampleFormat::S16,
+                0,
+                None
+            )
+            .is_err()); // rate
+        assert!(m
+            .add_profile(
+                "bad2",
+                "x",
+                SourceKind::App,
+                "x",
+                44100,
+                0,
+                SampleFormat::S16,
+                0,
+                None
+            )
+            .is_err()); // channels
         assert!(m.remove_profile("custom").is_ok());
         assert!(m.remove_profile("custom").is_err());
     }
@@ -378,7 +667,9 @@ mod tests {
         assert_eq!(rms, 0.0);
         assert_eq!(peak, 0.0);
         // full-scale square wave
-        let samples: Vec<i16> = (0..1000).map(|i| if i%2==0 {32767} else {-32768}).collect();
+        let samples: Vec<i16> = (0..1000)
+            .map(|i| if i % 2 == 0 { 32767 } else { -32768 })
+            .collect();
         let (rms, peak) = SigmaOSAr::pcm_levels(&samples);
         assert!(rms > 0.9);
         assert!(peak > 0.99);
@@ -393,7 +684,10 @@ mod tests {
     #[test]
     fn backend_failure_propagates() {
         let mut m = SigmaOSAr::new();
-        let be = FakeBackend { fail_start: true, ..FakeBackend::new() };
+        let be = FakeBackend {
+            fail_start: true,
+            ..FakeBackend::new()
+        };
         assert!(m.start("voice", Path::new("/x"), &be).is_err());
     }
 
