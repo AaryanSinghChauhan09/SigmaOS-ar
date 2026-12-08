@@ -12,6 +12,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::process::{Child, Command};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum SampleFormat {
@@ -123,6 +124,10 @@ pub struct Session {
     pub peak: f32,
     /// seconds of audio captured (fed by backend)
     pub captured_secs: u64,
+    /// backend token (recorder pid) persisted so `stop` works across
+    /// CLI invocations
+    #[serde(default)]
+    pub backend_token: Option<String>,
     pub bytes_written: u64,
 }
 
@@ -201,6 +206,215 @@ impl CaptureBackend for FakeBackend {
         self.stopped.borrow_mut().push(token.into());
         Ok(4096)
     }
+}
+
+/// Recorder tool detected on the system.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Recorder {
+    PwRecord,
+    Parec,
+    Arecord,
+}
+
+impl Recorder {
+    fn binary(self) -> &'static str {
+        match self {
+            Self::PwRecord => "pw-record",
+            Self::Parec => "parec",
+            Self::Arecord => "arecord",
+        }
+    }
+
+    fn detect() -> Result<Self, String> {
+        for (bin, kind) in [
+            ("pw-record", Self::PwRecord),
+            ("parec", Self::Parec),
+            ("arecord", Self::Arecord),
+        ] {
+            if Command::new(bin).arg("--version").output().is_ok() {
+                return Ok(kind);
+            }
+        }
+        Err("no capture backend found (tried pw-record, parec, arecord)".into())
+    }
+
+    /// Build argv for `profile` recording to `output`.
+    fn args(self, profile: &Profile, output: &Path, target: Option<&str>) -> Vec<String> {
+        let rate = profile.sample_rate.to_string();
+        let ch = profile.channels.to_string();
+        match self {
+            Self::PwRecord => {
+                let mut a = vec![
+                    "--rate".into(),
+                    rate,
+                    "--channels".into(),
+                    ch,
+                    "--format".into(),
+                    profile.format.label().into(),
+                ];
+                if let Some(t) = target {
+                    a.push("--target".into());
+                    a.push(t.into());
+                }
+                a.push(output.to_string_lossy().into_owned());
+                a
+            }
+            Self::Parec => {
+                let fmt = match profile.format {
+                    SampleFormat::S16 => "s16le",
+                    SampleFormat::S24 => "s24le",
+                    SampleFormat::S32 => "s32le",
+                    SampleFormat::F32 => "f32le",
+                };
+                let mut a = vec![
+                    format!("--rate={rate}"),
+                    format!("--channels={ch}"),
+                    format!("--format={fmt}"),
+                    "--file-format=wav".into(),
+                ];
+                if let Some(t) = target {
+                    a.push(format!("--device={t}"));
+                }
+                a.push(output.to_string_lossy().into_owned());
+                a
+            }
+            Self::Arecord => {
+                let fmt = match profile.format {
+                    SampleFormat::S16 => "S16_LE",
+                    SampleFormat::S24 => "S24_LE",
+                    SampleFormat::S32 => "S32_LE",
+                    SampleFormat::F32 => "FLOAT_LE",
+                };
+                let mut a = vec![
+                    "-r".into(),
+                    rate,
+                    "-c".into(),
+                    ch,
+                    "-f".into(),
+                    fmt.into(),
+                    "-t".into(),
+                    "wav".into(),
+                ];
+                if let Some(t) = target {
+                    a.push("-D".into());
+                    a.push(t.into());
+                }
+                a.push(output.to_string_lossy().into_owned());
+                a
+            }
+        }
+    }
+}
+
+/// Resolve a loopback capture target: the monitor of the default sink.
+fn default_monitor_source() -> Option<String> {
+    let out = Command::new("pactl")
+        .args(["get-default-sink"])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let sink = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if sink.is_empty() {
+        None
+    } else {
+        Some(format!("{sink}.monitor"))
+    }
+}
+
+/// Real capture backend driving PipeWire/PulseAudio/ALSA recorders.
+///
+/// `start` spawns the detected recorder; `stop` sends SIGINT so the tool
+/// finalizes the WAV header, waits for exit, and reports the file size.
+pub struct CommandBackend {
+    recorder: Recorder,
+    children: std::sync::Mutex<std::collections::HashMap<String, (Child, PathBuf)>>,
+}
+
+impl CommandBackend {
+    pub fn new() -> Result<Self, String> {
+        Ok(Self {
+            recorder: Recorder::detect()?,
+            children: std::sync::Mutex::new(std::collections::HashMap::new()),
+        })
+    }
+}
+
+impl CaptureBackend for CommandBackend {
+    fn start(&self, profile: &Profile, output: &Path) -> Result<String, String> {
+        let target = if profile.source_kind == SourceKind::Loopback {
+            default_monitor_source()
+        } else if matches!(profile.source.as_str(), "" | "default" | "all-sources") {
+            None
+        } else {
+            Some(profile.source.clone())
+        };
+        let args = self.recorder.args(profile, output, target.as_deref());
+        let mut child = Command::new(self.recorder.binary())
+            .args(&args)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .map_err(|e| format!("{}: {e}", self.recorder.binary()))?;
+        // Give the recorder a moment to fail fast on bad args/device.
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        if let Ok(Some(status)) = child.try_wait() {
+            return Err(format!(
+                "{} exited early with {status}",
+                self.recorder.binary()
+            ));
+        }
+        // Token is the recorder pid so a later `stop` invocation can
+        // signal it even though this process has exited.
+        let token = child.id().to_string();
+        self.children
+            .lock()
+            .map_err(|_| "backend lock poisoned".to_string())?
+            .insert(token.clone(), (child, output.to_path_buf()));
+        Ok(token)
+    }
+
+    fn stop(&self, token: &str) -> Result<u64, String> {
+        // Same-process child: SIGINT, wait, report real file size.
+        if let Some((mut child, output)) = self
+            .children
+            .lock()
+            .map_err(|_| "backend lock poisoned".to_string())?
+            .remove(token)
+        {
+            signal_int(child.id());
+            let _ = child.wait();
+            return Ok(std::fs::metadata(&output).map(|m| m.len()).unwrap_or(0));
+        }
+        // Cross-process: token is the recorder pid; signal and poll.
+        let pid: u32 = token
+            .parse()
+            .map_err(|_| format!("unknown backend token {token}"))?;
+        signal_int(pid);
+        for _ in 0..40 {
+            if !pid_alive(pid) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        Ok(0)
+    }
+}
+
+fn signal_int(pid: u32) {
+    let _ = Command::new("kill")
+        .args(["-INT", &pid.to_string()])
+        .status();
+}
+
+fn pid_alive(pid: u32) -> bool {
+    Command::new("kill")
+        .args(["-0", &pid.to_string()])
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
 }
 
 pub struct SigmaOSAr {
@@ -373,6 +587,7 @@ impl SigmaOSAr {
                 stopped: None,
                 peak: 0.0,
                 captured_secs: 0,
+                backend_token: Some(token.clone()),
                 bytes_written: 0,
             },
         );
@@ -386,9 +601,14 @@ impl SigmaOSAr {
             return Err(ArError::BadState(s.state.label().into()));
         }
         // Token may be absent when the session was restored from disk —
-        // the backend process cannot outlive the CLI invocation, so
-        // finalize the session as stopped rather than erroring.
-        let bytes = match self.tokens.get(&id).cloned() {
+        // fall back to the persisted backend token (recorder pid) so a
+        // `stop` from a later CLI invocation can still signal it.
+        let token = self
+            .tokens
+            .get(&id)
+            .cloned()
+            .or_else(|| self.sessions.get(&id).and_then(|s| s.backend_token.clone()));
+        let bytes = match token {
             Some(token) => backend.stop(&token).map_err(ArError::BackendFailed)?,
             None => 0,
         };
@@ -397,6 +617,25 @@ impl SigmaOSAr {
         s.stopped = Some(now_unix());
         if bytes > 0 {
             s.bytes_written = bytes;
+        } else if let Ok(md) = std::fs::metadata(&s.output) {
+            s.bytes_written = md.len();
+        }
+        self.tokens.remove(&id);
+        Ok(())
+    }
+
+    /// Finalize a session when no live backend exists (e.g. the recorder
+    /// was started by a previous CLI invocation whose backend is gone).
+    pub fn stop_without_backend(&mut self, id: u64) -> Result<(), ArError> {
+        let s = self.sessions.get(&id).ok_or(ArError::NoSuchSession(id))?;
+        if !matches!(s.state, RecState::Recording | RecState::Paused) {
+            return Err(ArError::BadState(s.state.label().into()));
+        }
+        let s = self.sessions.get_mut(&id).unwrap();
+        s.state = RecState::Stopped;
+        s.stopped = Some(now_unix());
+        if let Ok(md) = std::fs::metadata(&s.output) {
+            s.bytes_written = md.len();
         }
         self.tokens.remove(&id);
         Ok(())

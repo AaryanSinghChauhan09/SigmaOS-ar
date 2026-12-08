@@ -9,10 +9,10 @@
 //!   sigmaos-ar feed <id> <secs> <peak>        simulate backend level feed
 //!   sigmaos-ar pcm <file.s16>                  compute rms/peak of raw s16 LE file
 //!
-//! NOTE: real capture needs a backend (pw-record/arecord). This CLI manages
-//! profiles/sessions and metering; wire a CaptureBackend for live audio.
+//! Capture uses a real backend: the first available of `pw-record`,
+//! `parec`, or `arecord`. Sessions persist profile/lifecycle state.
 
-use sigmaos_ar::{FakeBackend, SampleFormat, SigmaOSAr, SourceKind};
+use sigmaos_ar::{CommandBackend, SampleFormat, SigmaOSAr, SourceKind};
 use std::path::PathBuf;
 use std::process::exit;
 
@@ -31,9 +31,9 @@ fn main() {
     let cmd = args[0].as_str();
     let rest = &args[1..];
     let arg = |i: usize| -> &str { rest.get(i).map(|s| s.as_str()).unwrap_or_else(|| usage()) };
-    // FakeBackend used by CLI until a pipewire backend is wired; sessions
-    // still persist and lifecycle is fully exercised.
-    let be = FakeBackend::new();
+    // Real capture backend; `rec` fails honestly when no recorder exists.
+    // Commands that don't capture still work without one.
+    let be = CommandBackend::new().ok();
 
     let result: Result<(), String> = (|| -> Result<(), String> {
         match cmd {
@@ -121,15 +121,23 @@ fn main() {
                 Ok(())
             }
             "rec" => {
+                let backend = be
+                    .as_ref()
+                    .ok_or("no capture backend (pw-record/parec/arecord)")?;
                 let id = m
-                    .start(arg(0), &PathBuf::from(arg(1)), &be)
+                    .start(arg(0), &PathBuf::from(arg(1)), backend)
                     .map_err(|e| e.to_string())?;
                 println!("recording session {}", id);
                 Ok(())
             }
             "stop" => {
                 let id: u64 = arg(0).parse().map_err(|_| "bad id")?;
-                m.stop(id, &be).map_err(|e| e.to_string())?;
+                if let Some(backend) = be.as_ref() {
+                    m.stop(id, backend).map_err(|e| e.to_string())?;
+                } else {
+                    // No live backend: finalize the session record only.
+                    m.stop_without_backend(id).map_err(|e| e.to_string())?;
+                }
                 println!("stopped");
                 Ok(())
             }
