@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! SigmaOS-ar — audio recorder CLI.
 //!
 //! Usage:
