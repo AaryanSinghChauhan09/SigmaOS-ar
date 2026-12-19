@@ -1,6 +1,6 @@
 ---
 name: sigmaos-ar-maintenance
-description: Maintain SigmaOS-ar (system): No GitHub description is set; component scope remains unclassified.
+description: "Maintain SigmaOS-ar (system): No GitHub description is set; component scope remains unclassified."
 ---
 
 # SigmaOS-ar Maintenance & Parity Skill
