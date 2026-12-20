@@ -4,7 +4,7 @@
 
 ## 1. Current Working Status
 
-- **Description:** No GitHub description is set; component scope remains unclassified.
+- **Description:** Manages recording profiles (source, format, sample rate, channels, bit depth, duration limit) and recording sessions (start/stop, level metering, file output). Capture itself is delegated to a `CaptureBackend` — the real CLI wires pipewire/pulseaudio tools; tests use a deterministic fake. Level metering is computed from PCM samples so VU-meter logic is genuinely testable.
 - **Working State:** **Implemented & Tested**
 - **Component Metadata:** Name `SigmaOS-ar` · Version `0.1.0` · Kind `compiler_toolchain` · Category `Compilers`
 - **Declared Maturity:** `Implemented` | **Active Registry (`COMPONENTS-ACTIVE.toml`):** No
