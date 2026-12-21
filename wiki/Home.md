@@ -4,7 +4,7 @@ Manages recording profiles (source, format, sample rate, channels, bit depth, du
 
 ## Overview
 
-`SigmaOS-ar` is a SigmaOS component repository. It follows the fleet-wide
+`SigmaOS-ar` — Manages recording profiles (source, format, sample rate, channels, bit depth, duration limit) and recording sessions (start/stop, level metering, file output). Capture itself is delegated to a `CaptureBackend` — the real CLI wires pipewire/pulseaudio tools; tests use a deterministic fake. Level metering is computed from PCM samples so VU-meter logic is genuinely testable. It follows the fleet-wide
 engineering principles: single responsibility, fail-fast errors, secure
 defaults, AAA-tested code, and SigmaOS identity only.
 
