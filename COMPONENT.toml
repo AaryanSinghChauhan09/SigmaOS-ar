@@ -7,7 +7,7 @@ description = "Manages recording profiles (source, format, sample rate, channels
 upstream = []
 
 [contract]
-provides = ["component"]
+provides = ["sigmaos-ar"]
 depends_on = []
 
 [maturity]
