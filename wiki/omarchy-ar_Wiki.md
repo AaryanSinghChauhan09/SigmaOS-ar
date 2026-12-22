@@ -4,7 +4,7 @@ Manages recording profiles (source, format, sample rate, channels, bit depth, du
 
 ## Component contract
 
-- **Provides:** component
+- **Provides:** `sigmaos-ar`
 - **Maturity:** Implemented
 - **Language:** rust
 
